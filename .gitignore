@@ -1,0 +1,17 @@
+# secrets
+.env
+
+# local environment
+.venv
+__pycache__
+.python-version
+.DS_Store
+
+# local data and personal files
+*.db
+tailored-resume/
+tep.py
+
+# tool and plugin state
+.vibe-wise
+.claude/

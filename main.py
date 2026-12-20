@@ -2,7 +2,9 @@ from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel
 import ollama
 import logging
-from nodes import add_node, path_summary_collection, node_exists_in_db, convert_branch, Branch
+from typing import Literal
+from nodes import (add_node, path_summary_collection, node_exists_in_db, convert_branch,
+                   merge_preview, merge_nodes, list_tips)
 
 
 app = FastAPI()
@@ -14,6 +16,12 @@ class BranchRequest(BaseModel):
 class Turn(BaseModel):
     content: str
     parent_id: str | None = None
+class PreviewRequest(BaseModel):
+    node_a: str
+    node_b: str
+class MergeRequest(PreviewRequest):
+    choice: Literal["a", "b", "both"]
+    note: str | None = None
 
 
 def call_model(messages):
@@ -37,21 +45,35 @@ def chat(turn: Turn):
 
 @app.post('/branch')
 def branch(branchreq: BranchRequest):
-    new_node = convert_branch(branchreq.node_id)
+    try:
+        new_node = convert_branch(branchreq.node_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"Status": "Branch created", "id": new_node.branch_id}
 
-    if not isinstance(new_node, str) and new_node.branch_id:
-        return {"Status": "Branch created", "id": new_node.branch_id}
-        
-    return {"Status": "Unable to create a branch"}
-    
 
+@app.get('/branches')
+def branches():
+    return list_tips()
+
+
+@app.post('/merge/preview')
+def preview(req: PreviewRequest):
+    """Similarities and differences between two branches. Creates nothing in the graph."""
+    try:
+        return merge_preview(req.node_a, req.node_b)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.post('/merge')
-def merge(turn1: Turn, turn2: Turn):
-    """need to summarize and give context to both turns, and get the similarities and differences.
-    need to allow the user to choose what they wanted to do """
-    return
+def merge(req: MergeRequest):
+    """Commit the merge the user chose. Continue chatting from the returned node_id."""
+    try:
+        merged = merge_nodes(req.node_a, req.node_b, req.choice, req.note)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"node_id": merged.id, "content": merged.content}
 
 @app.post('/visualize')
 def visualize(messages):
